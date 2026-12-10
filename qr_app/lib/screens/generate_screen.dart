@@ -1,6 +1,8 @@
+import '../models/history_item.dart';
+import '../services/history_services.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
-
+import 'package:gal/gal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path_provider/path_provider.dart';
@@ -71,7 +73,7 @@ class _GenerateScreenState extends State<GenerateScreen> {
     }
   }
 
-  void _generate() {
+    void _generate() {
     final data = _buildData();
     if (data == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -81,8 +83,12 @@ class _GenerateScreenState extends State<GenerateScreen> {
     }
     FocusScope.of(context).unfocus();
     setState(() => _qrData = data);
+    HistoryService.add(HistoryItem(
+      data: data,
+      source: 'generated',
+      time: DateTime.now(),
+    ));
   }
-
   void _clear() {
     _text.clear();
     _ssid.clear();
@@ -90,21 +96,27 @@ class _GenerateScreenState extends State<GenerateScreen> {
     setState(() => _qrData = null);
   }
 
+    // Takes a picture of the QR and saves it as a PNG in the temp folder
+  Future<File?> _captureQr() async {
+    final boundary =
+        _qrKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null) return null;
+
+    final image = await boundary.toImage(pixelRatio: 3);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    if (bytes == null) return null;
+
+    final dir = await getTemporaryDirectory();
+    final file =
+        File('${dir.path}/qr_${DateTime.now().millisecondsSinceEpoch}.png');
+    await file.writeAsBytes(bytes.buffer.asUint8List());
+    return file;
+  }
+
   Future<void> _shareQr() async {
     try {
-      final boundary =
-          _qrKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) return;
-
-      final image = await boundary.toImage(pixelRatio: 3);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (bytes == null) return;
-
-      final dir = await getTemporaryDirectory();
-      final file = File(
-          '${dir.path}/qr_${DateTime.now().millisecondsSinceEpoch}.png');
-      await file.writeAsBytes(bytes.buffer.asUint8List());
-
+      final file = await _captureQr();
+      if (file == null) return;
       await SharePlus.instance.share(
         ShareParams(files: [XFile(file.path)], text: 'My QR code'),
       );
@@ -116,6 +128,22 @@ class _GenerateScreenState extends State<GenerateScreen> {
     }
   }
 
+    Future<void> _saveQr() async {
+    try {
+      final file = await _captureQr();
+      if (file == null) return;
+      await Gal.putImage(file.path, album: 'QR App');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Saved to gallery')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save (allow gallery permission): $e')),
+      );
+    }
+  }
   @override
   Widget build(BuildContext context) {
     final colors = <Color>[
@@ -266,10 +294,21 @@ class _GenerateScreenState extends State<GenerateScreen> {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        FilledButton.tonalIcon(
-                          onPressed: _shareQr,
-                          icon: const Icon(Icons.share),
-                          label: const Text('Share / Save image'),
+                                                Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FilledButton.tonalIcon(
+                              onPressed: _saveQr,
+                              icon: const Icon(Icons.download),
+                              label: const Text('Save'),
+                            ),
+                            const SizedBox(width: 12),
+                            FilledButton.tonalIcon(
+                              onPressed: _shareQr,
+                              icon: const Icon(Icons.share),
+                              label: const Text('Share'),
+                            ),
+                          ],
                         ),
                       ],
                     )

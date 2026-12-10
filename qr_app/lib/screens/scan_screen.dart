@@ -1,3 +1,5 @@
+import '../models/history_item.dart';
+import '../services/history_services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -46,6 +48,14 @@ class _ScanScreenState extends State<ScanScreen> {
     }
 
     _handled = true;
+        _handled = true;
+    await HistoryService.add(HistoryItem(
+      data: value,
+      source: 'scanned',
+      time: DateTime.now(),
+    ));
+    await _controller.stop();
+    if (!mounted) return;
     await _controller.stop();
     if (!mounted) return;
 
