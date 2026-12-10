@@ -131,35 +131,51 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.history, size: 80),
+                      Icon(Icons.history, size: 80, color: Colors.black26),
                       SizedBox(height: 16),
-                      Text('No history yet'),
+                      Text(
+                        'No history yet',
+                        style: TextStyle(color: Colors.black54),
+                      ),
                     ],
                   ),
                 )
               : ListView.separated(
                   itemCount: _items.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  separatorBuilder: (context, index) =>
+                      const Divider(height: 1),
                   itemBuilder: (context, index) {
                     final item = _items[index];
                     final generated = item.source == 'generated';
-                    return ListTile(
-                      leading: Icon(
-                        generated ? Icons.qr_code : Icons.qr_code_scanner,
+                    return Dismissible(
+                      key: ValueKey(
+                          '${item.time.toIso8601String()}${item.data}'),
+                      direction: DismissDirection.endToStart,
+                      background: Container(
+                        color: Colors.red.shade400,
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 20),
+                        child: const Icon(Icons.delete, color: Colors.white),
                       ),
-                      title: Text(
-                        item.data,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      onDismissed: (_) => _delete(index),
+                      child: ListTile(
+                        leading: Icon(
+                          generated ? Icons.qr_code : Icons.qr_code_scanner,
+                        ),
+                        title: Text(
+                          item.data,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          '${generated ? 'Generated' : 'Scanned'}  •  ${_formatTime(item.time)}',
+                        ),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => _delete(index),
+                        ),
+                        onTap: () => _view(item),
                       ),
-                      subtitle: Text(
-                        '${generated ? 'Generated' : 'Scanned'}  •  ${_formatTime(item.time)}',
-                      ),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => _delete(index),
-                      ),
-                      onTap: () => _view(item),
                     );
                   },
                 ),

@@ -199,13 +199,21 @@ class _ScanScreenState extends State<ScanScreen> {
               ),
             ),
           ),
-          const Align(
+          Align(
             alignment: Alignment.bottomCenter,
             child: Padding(
-              padding: EdgeInsets.only(bottom: 24),
-              child: Text(
-                'Place the QR code inside the frame',
-                style: TextStyle(color: Colors.white, fontSize: 16),
+              padding: const EdgeInsets.only(bottom: 32),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Text(
+                  'Place the QR code inside the frame',
+                  style: TextStyle(color: Colors.white, fontSize: 15),
+                ),
               ),
             ),
           ),

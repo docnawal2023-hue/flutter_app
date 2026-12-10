@@ -269,7 +269,7 @@ class _GenerateScreenState extends State<GenerateScreen> {
               ],
             ),
             const SizedBox(height: 24),
-            Center(
+                        Center(
               child: _qrData != null
                   ? Column(
                       children: [
@@ -277,7 +277,17 @@ class _GenerateScreenState extends State<GenerateScreen> {
                           key: _qrKey,
                           child: Container(
                             padding: const EdgeInsets.all(16),
-                            color: Colors.white,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Colors.black26,
+                                  blurRadius: 10,
+                                  offset: Offset(0, 4),
+                                ),
+                              ],
+                            ),
                             child: QrImageView(
                               data: _qrData!,
                               size: _size,
@@ -294,7 +304,7 @@ class _GenerateScreenState extends State<GenerateScreen> {
                           ),
                         ),
                         const SizedBox(height: 16),
-                                                Row(
+                        Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             FilledButton.tonalIcon(
@@ -312,7 +322,17 @@ class _GenerateScreenState extends State<GenerateScreen> {
                         ),
                       ],
                     )
-                  : const Text('Your QR code will appear here'),
+                  : const Column(
+                      children: [
+                        SizedBox(height: 24),
+                        Icon(Icons.qr_code_2, size: 100, color: Colors.black26),
+                        SizedBox(height: 12),
+                        Text(
+                          'Your QR code will appear here',
+                          style: TextStyle(color: Colors.black54),
+                        ),
+                      ],
+                    ),
             ),
           ],
         ),
