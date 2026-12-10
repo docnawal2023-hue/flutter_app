@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key});
@@ -14,7 +16,9 @@ class _ScanScreenState extends State<ScanScreen> {
     detectionSpeed: DetectionSpeed.noDuplicates,
   );
 
-  bool _handled = false; // stops the popup from opening many times
+  bool _handled = false;
+  bool _torchOn = false;
+  DateTime _lastWarning = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void dispose() {
@@ -22,20 +26,36 @@ class _ScanScreenState extends State<ScanScreen> {
     super.dispose();
   }
 
+  void _warnUnreadable() {
+    final now = DateTime.now();
+    if (now.difference(_lastWarning).inSeconds < 3) return;
+    _lastWarning = now;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Could not read this QR code. Try again.')),
+    );
+  }
+
   Future<void> _onDetect(BarcodeCapture capture) async {
     if (_handled) return;
     if (capture.barcodes.isEmpty) return;
 
     final value = capture.barcodes.first.rawValue;
-    if (value == null || value.isEmpty) return;
+    if (value == null || value.trim().isEmpty) {
+      _warnUnreadable();
+      return;
+    }
 
     _handled = true;
     await _controller.stop();
     if (!mounted) return;
 
+    final uri = Uri.tryParse(value);
+    final isLink = uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https' || uri.scheme == 'tel');
+
     await showModalBottomSheet(
       context: context,
-      builder: (context) => Padding(
+      builder: (sheetContext) => Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -48,10 +68,50 @@ class _ScanScreenState extends State<ScanScreen> {
             const SizedBox(height: 12),
             SelectableText(value),
             const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.copy),
+                    label: const Text('Copy'),
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: value));
+                      if (sheetContext.mounted) {
+                        ScaffoldMessenger.of(sheetContext).showSnackBar(
+                          const SnackBar(content: Text('Copied')),
+                        );
+                      }
+                    },
+                  ),
+                ),
+                if (isLink) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.open_in_new),
+                      label: const Text('Open'),
+                      onPressed: () async {
+                        final ok = await launchUrl(
+                          uri,
+                          mode: LaunchMode.externalApplication,
+                        );
+                        if (!ok && sheetContext.mounted) {
+                          ScaffoldMessenger.of(sheetContext).showSnackBar(
+                            const SnackBar(
+                                content: Text('Could not open this link')),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () => Navigator.pop(sheetContext),
                 child: const Text('Scan again'),
               ),
             ),
@@ -60,23 +120,63 @@ class _ScanScreenState extends State<ScanScreen> {
       ),
     );
 
-    // runs after the popup is closed
     if (!mounted) return;
     _handled = false;
     await _controller.start();
   }
 
+  Widget _buildError(MobileScannerException error) {
+    final denied = error.errorCode == MobileScannerErrorCode.permissionDenied;
+    return Container(
+      color: Colors.black,
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.no_photography, color: Colors.white, size: 64),
+            const SizedBox(height: 16),
+            Text(
+              denied
+                  ? 'Camera permission is denied.\nGo to Settings > Apps > qr_app > Permissions > Camera and allow it.'
+                  : 'The camera could not start.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white, fontSize: 16),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => _controller.start(),
+              child: const Text('Try again'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan QR')),
+      appBar: AppBar(
+        title: const Text('Scan QR'),
+        actions: [
+          IconButton(
+            icon: Icon(_torchOn ? Icons.flash_on : Icons.flash_off),
+            tooltip: 'Flashlight',
+            onPressed: () async {
+              await _controller.toggleTorch();
+              setState(() => _torchOn = !_torchOn);
+            },
+          ),
+        ],
+      ),
       body: Stack(
         children: [
           MobileScanner(
             controller: _controller,
             onDetect: _onDetect,
+            errorBuilder: (context, error) => _buildError(error),
           ),
-          // square frame in the middle
           Center(
             child: IgnorePointer(
               child: Container(
