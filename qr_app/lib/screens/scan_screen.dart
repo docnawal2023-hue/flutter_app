@@ -1,9 +1,11 @@
-import '../models/history_item.dart';
-import '../services/history_services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import '../models/history_item.dart';
+import '../services/history_services.dart';
 
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key});
@@ -17,6 +19,7 @@ class _ScanScreenState extends State<ScanScreen> {
     formats: const [BarcodeFormat.qrCode],
     detectionSpeed: DetectionSpeed.noDuplicates,
   );
+  final ImagePicker _picker = ImagePicker();
 
   bool _handled = false;
   bool _torchOn = false;
@@ -28,15 +31,21 @@ class _ScanScreenState extends State<ScanScreen> {
     super.dispose();
   }
 
+  void _showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
+
   void _warnUnreadable() {
     final now = DateTime.now();
     if (now.difference(_lastWarning).inSeconds < 3) return;
     _lastWarning = now;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Could not read this QR code. Try again.')),
-    );
+    _showMessage('Could not read this QR code. Try again.');
   }
 
+  // Camera detection
   Future<void> _onDetect(BarcodeCapture capture) async {
     if (_handled) return;
     if (capture.barcodes.isEmpty) return;
@@ -48,14 +57,46 @@ class _ScanScreenState extends State<ScanScreen> {
     }
 
     _handled = true;
-        _handled = true;
+    await _showResult(value);
+  }
+
+  // Choose a photo from the gallery and scan it
+  Future<void> _scanFromGallery() async {
+    if (_handled) return;
+    _handled = true; // stop the camera from detecting while we pick
+
+    try {
+      final picked = await _picker.pickImage(source: ImageSource.gallery);
+      if (picked == null) {
+        _handled = false; // user cancelled
+        return;
+      }
+
+      final capture = await _controller.analyzeImage(picked.path);
+      final value = (capture != null && capture.barcodes.isNotEmpty)
+          ? capture.barcodes.first.rawValue
+          : null;
+
+      if (value == null || value.trim().isEmpty) {
+        _showMessage('No QR code found in this image');
+        _handled = false;
+        return;
+      }
+
+      await _showResult(value);
+    } catch (e) {
+      _showMessage('Could not read the image: $e');
+      _handled = false;
+    }
+  }
+
+  // Shows the result popup (used by camera and gallery)
+  Future<void> _showResult(String value) async {
     await HistoryService.add(HistoryItem(
       data: value,
       source: 'scanned',
       time: DateTime.now(),
     ));
-    await _controller.stop();
-    if (!mounted) return;
     await _controller.stop();
     if (!mounted) return;
 
@@ -148,7 +189,7 @@ class _ScanScreenState extends State<ScanScreen> {
             const SizedBox(height: 16),
             Text(
               denied
-                  ? 'Camera permission is denied.\nGo to Settings > Apps > qr_app > Permissions > Camera and allow it.'
+                  ? 'Camera permission is denied.\nGo to Settings > Apps > QR App > Permissions > Camera and allow it.'
                   : 'The camera could not start.',
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white, fontSize: 16),
@@ -157,6 +198,11 @@ class _ScanScreenState extends State<ScanScreen> {
             FilledButton(
               onPressed: () => _controller.start(),
               child: const Text('Try again'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: _scanFromGallery,
+              child: const Text('Scan from gallery instead'),
             ),
           ],
         ),
@@ -170,6 +216,11 @@ class _ScanScreenState extends State<ScanScreen> {
       appBar: AppBar(
         title: const Text('Scan QR'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.photo_library),
+            tooltip: 'Scan from gallery',
+            onPressed: _scanFromGallery,
+          ),
           IconButton(
             icon: Icon(_torchOn ? Icons.flash_on : Icons.flash_off),
             tooltip: 'Flashlight',
